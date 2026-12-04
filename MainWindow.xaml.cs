@@ -14,18 +14,55 @@ namespace WinFind;
 public partial class MainWindow : Window
 {
     private readonly SearchCoordinator _searchCoordinator;
+    private readonly SettingsService _settingsService;
+    private readonly RecentAppsWindow _recentAppsWindow;
     private CancellationTokenSource? _searchCts;
     private ResultFilter _activeFilter = ResultFilter.All;
     private bool _isClosingOrLaunching;
     private bool _backdropInitialized;
 
-    public MainWindow(SearchCoordinator searchCoordinator)
+    public event Action? OpenSettingsRequested;
+
+    public MainWindow(SearchCoordinator searchCoordinator, SettingsService settingsService)
     {
         InitializeComponent();
         _searchCoordinator = searchCoordinator;
+        _settingsService = settingsService;
+        _recentAppsWindow = new RecentAppsWindow();
+        _recentAppsWindow.AppClicked += item => ExecuteSelectedItem(item, runAsAdmin: false);
+        _recentAppsWindow.PinClicked += item =>
+        {
+            _searchCoordinator.TogglePinRecentApp(item);
+            ShowRecentAppsBox(animate: false);
+        };
+        _recentAppsWindow.RemoveClicked += item =>
+        {
+            _searchCoordinator.RemoveRecentApp(item);
+            ShowRecentAppsBox(animate: false);
+        };
+
+        _searchCoordinator.AppsReady += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (IsVisible && string.IsNullOrWhiteSpace(SearchInput.Text))
+            {
+                ShowRecentAppsBox(animate: true);
+            }
+        });
+
         SourceInitialized += OnSourceInitialized;
+        LocationChanged += (_, _) =>
+        {
+            if (_recentAppsWindow.IsVisible)
+            {
+                _recentAppsWindow.SyncPosition(this);
+            }
+        };
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
-        Closed += (_, _) => SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+        Closed += (_, _) =>
+        {
+            SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            _recentAppsWindow.Close();
+        };
     }
 
     public void WarmUpWindow()
@@ -35,6 +72,7 @@ public partial class MainWindow : Window
         {
             helper.EnsureHandle();
         }
+        _recentAppsWindow.WarmUpWindow();
     }
 
     private void OnSourceInitialized(object? sender, EventArgs e)
@@ -99,6 +137,7 @@ public partial class MainWindow : Window
         }
 
         NativeMethods.ApplyWin11Backdrop(this, isDark);
+        _recentAppsWindow.RefreshBackdrop();
         _backdropInitialized = true;
     }
 
@@ -139,6 +178,24 @@ public partial class MainWindow : Window
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
         };
         RootSurfaceGrid.BeginAnimation(OpacityProperty, fadeIn);
+
+        ShowRecentAppsBox(animate: true);
+    }
+
+    private void ShowRecentAppsBox(bool animate)
+    {
+        if (!_settingsService.Current.ShowRecentApps)
+        {
+            _recentAppsWindow.HideBox();
+            return;
+        }
+
+        if (_searchCoordinator.IndexedAppCount == 0)
+            return;
+
+        UpdateLayout();
+        var recent = _searchCoordinator.GetRecentApps(maxPinned: 10, maxRecent: 10);
+        _recentAppsWindow.ShowBelow(this, recent, animate);
     }
 
     public void HideSpotlight()
@@ -146,6 +203,7 @@ public partial class MainWindow : Window
         if (!IsVisible) return;
         _isClosingOrLaunching = true;
         RootSurfaceGrid.BeginAnimation(OpacityProperty, null);
+        _recentAppsWindow.HideBox();
         Hide();
     }
 
@@ -161,10 +219,25 @@ public partial class MainWindow : Window
 
     private void Window_Deactivated(object sender, EventArgs e)
     {
-        if (!_isClosingOrLaunching && IsVisible)
+        if (_isClosingOrLaunching || !IsVisible)
+            return;
+
+        // If user clicked inside the Recent Apps box (e.g. Pin or Remove button), keep Spotlight open
+        if (_recentAppsWindow.IsVisible && (_recentAppsWindow.IsActive || _recentAppsWindow.IsMouseOver))
         {
-            HideSpotlight();
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (!_isClosingOrLaunching && IsVisible)
+                {
+                    Activate();
+                    NativeMethods.ForceForegroundWindow(this);
+                    SearchInput.Focus();
+                }
+            });
+            return;
         }
+
+        HideSpotlight();
     }
 
     private void SearchBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -238,8 +311,12 @@ public partial class MainWindow : Window
             FilterAppLabel.Text = "Uygulama";
             FilterFileLabel.Text = "Dosya";
             FilterFolderLabel.Text = "Klasör";
+            UpdateLayout();
+            ShowRecentAppsBox(animate: false);
             return;
         }
+
+        _recentAppsWindow.HideBox();
 
         var cts = new CancellationTokenSource();
         _searchCts = cts;
@@ -312,10 +389,17 @@ public partial class MainWindow : Window
         PreviewCategory.Text = item.CategoryLabel;
         PreviewSize.Text = item.FormattedSize;
         PreviewModified.Text = item.FormattedModified;
-        PreviewPath.Text = item.IsShellApp ? "Windows Uygulaması" : item.FullPath;
+        PreviewPath.Text = item.IsShellApp
+            ? item.FullPath
+            : string.IsNullOrEmpty(item.LaunchArguments)
+                ? item.FullPath
+                : $"\"{item.FullPath}\" {item.LaunchArguments}";
 
         OpenActionButton.Content = item.ActionHint;
-        RevealActionButton.Visibility = (item.Category == SearchCategory.Calculation || item.IsShellApp)
+        RevealActionButton.Visibility = (item.Category == SearchCategory.Calculation ||
+                                         item.IsShellApp ||
+                                         item.FullPath.StartsWith("http", StringComparison.OrdinalIgnoreCase) ||
+                                         item.FullPath.StartsWith("ms-", StringComparison.OrdinalIgnoreCase))
             ? Visibility.Collapsed
             : Visibility.Visible;
 
@@ -360,6 +444,53 @@ public partial class MainWindow : Window
             e.Handled = true;
             HideSpotlight();
             return;
+        }
+
+        // Keyboard navigation for the separate 10 Recent Apps box when SearchInput is empty
+        if (string.IsNullOrEmpty(SearchInput.Text) && _recentAppsWindow.IsVisible && _recentAppsWindow.ItemCount > 0)
+        {
+            int rCount = _recentAppsWindow.ItemCount;
+            int rIdx = _recentAppsWindow.SelectedIndex;
+
+            if (e.Key == Key.Down)
+            {
+                e.Handled = true;
+                if (rIdx < 0)
+                    _recentAppsWindow.SelectedIndex = 0;
+                else if (rIdx + 5 < rCount)
+                    _recentAppsWindow.SelectedIndex = rIdx + 5;
+                return;
+            }
+
+            if (e.Key == Key.Up && rIdx >= 0)
+            {
+                e.Handled = true;
+                _recentAppsWindow.SelectedIndex = rIdx >= 5 ? rIdx - 5 : -1;
+                return;
+            }
+
+            if (e.Key == Key.Right)
+            {
+                e.Handled = true;
+                _recentAppsWindow.SelectedIndex = rIdx < 0 ? 0 : (rIdx + 1) % rCount;
+                return;
+            }
+
+            if (e.Key == Key.Left && rIdx >= 0)
+            {
+                e.Handled = true;
+                _recentAppsWindow.SelectedIndex = rIdx == 0 ? rCount - 1 : rIdx - 1;
+                return;
+            }
+
+            if (e.Key == Key.Enter && _recentAppsWindow.SelectedApp is SearchItem recentSelected)
+            {
+                e.Handled = true;
+                bool runAdmin = (Keyboard.Modifiers & ModifierKeys.Control) != 0 &&
+                                (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                ExecuteSelectedItem(recentSelected, runAsAdmin: runAdmin);
+                return;
+            }
         }
 
         // Tab / Shift+Tab cycles through filters (All -> Uygulama -> Dosya -> Klasör -> All) when results panel is visible
@@ -455,6 +586,15 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ResultIcon_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is SearchItem item)
+        {
+            e.Handled = true;
+            ExecuteSelectedItem(item, runAsAdmin: false);
+        }
+    }
+
     private void OpenActionButton_Click(object sender, RoutedEventArgs e)
     {
         if (ResultsList.SelectedItem is SearchItem selected)
@@ -477,9 +617,16 @@ public partial class MainWindow : Window
         SearchInput.Focus();
     }
 
+    private void SettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        HideSpotlight();
+        OpenSettingsRequested?.Invoke();
+    }
+
     private void ExecuteSelectedItem(SearchItem item, bool runAsAdmin)
     {
         _isClosingOrLaunching = true;
+        _searchCoordinator.RecordAppLaunch(item);
         HideSpotlight();
         LaunchService.Execute(item, runAsAdmin);
     }

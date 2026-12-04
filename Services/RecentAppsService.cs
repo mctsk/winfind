@@ -9,11 +9,21 @@ namespace WinFind.Services;
 public sealed class RecentAppsService
 {
     private readonly Dictionary<string, DateTime> _manualLaunches = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _pinnedApps = new();
+    private readonly HashSet<string> _removedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _storagePath;
+    private readonly string _prefsPath;
+
+    private sealed class RecentPrefs
+    {
+        public List<string> Pinned { get; set; } = new();
+        public List<string> Removed { get; set; } = new();
+    }
 
     private static readonly HashSet<string> IgnoredSystemApps = new(StringComparer.OrdinalIgnoreCase)
     {
         "ping", "cmd", "conhost", "powershell", "pwsh", "winfind", "explorer",
+        "command prompt", "komut istemi", "windows powershell", "windows powershell (x86)",
         "xbox game bar", "game bar", "windows security", "get started", "ipconfig"
     };
 
@@ -24,7 +34,9 @@ public sealed class RecentAppsService
             "WinFind");
         Directory.CreateDirectory(dir);
         _storagePath = Path.Combine(dir, "recent_apps.json");
+        _prefsPath = Path.Combine(dir, "recent_apps_prefs.json");
         LoadManualHistory();
+        LoadPrefs();
     }
 
     public void RecordLaunch(SearchItem item)
@@ -35,80 +47,142 @@ public sealed class RecentAppsService
         lock (_manualLaunches)
         {
             _manualLaunches[item.NormalizedTitle] = DateTime.UtcNow;
+            if (_removedApps.Remove(item.NormalizedTitle))
+            {
+                SavePrefs();
+            }
             SaveManualHistory();
         }
     }
 
-    public List<SearchItem> GetRecentApps(IReadOnlyList<SearchItem> indexedApps, int count = 10)
+    public void TogglePin(SearchItem item)
+    {
+        lock (_manualLaunches)
+        {
+            int idx = _pinnedApps.FindIndex(x => x.Equals(item.NormalizedTitle, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+            {
+                _pinnedApps.RemoveAt(idx);
+                item.IsPinned = false;
+            }
+            else
+            {
+                if (_pinnedApps.Count >= 10)
+                    return; // Max 10 pinned apps
+
+                _pinnedApps.Add(item.NormalizedTitle);
+                _removedApps.Remove(item.NormalizedTitle);
+                item.IsPinned = true;
+            }
+            SavePrefs();
+        }
+    }
+
+    public void RemoveApp(SearchItem item)
+    {
+        lock (_manualLaunches)
+        {
+            _pinnedApps.RemoveAll(x => x.Equals(item.NormalizedTitle, StringComparison.OrdinalIgnoreCase));
+            _removedApps.Add(item.NormalizedTitle);
+            _manualLaunches.Remove(item.NormalizedTitle);
+            item.IsPinned = false;
+            SavePrefs();
+            SaveManualHistory();
+        }
+    }
+
+    public List<SearchItem> GetRecentApps(IReadOnlyList<SearchItem> indexedApps, int maxPinned = 10, int maxRecent = 10)
     {
         if (indexedApps.Count == 0)
             return [];
 
-        // 1. Read Windows Explorer UserAssist launch timestamps (real OS-wide app launch history)
         var userAssistTimes = ReadUserAssistTimestamps();
-
-        // 2. Also inspect currently open windowed desktop processes for active session recency
         var runningProcessTimes = ReadRunningWindowedProcessTimes();
 
-        var scored = new List<(SearchItem App, DateTime LastUsed)>();
+        var result = new List<SearchItem>(maxPinned + maxRecent);
+        var addedTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         lock (_manualLaunches)
         {
+            // 1. Up to 10 Pinned apps first
+            int pinnedCount = 0;
+            foreach (string pinnedNorm in _pinnedApps)
+            {
+                if (pinnedCount >= maxPinned) break;
+
+                var match = indexedApps.FirstOrDefault(a =>
+                    a.Category == SearchCategory.Application &&
+                    a.NormalizedTitle.Equals(pinnedNorm, StringComparison.OrdinalIgnoreCase));
+
+                if (match != null && addedTitles.Add(match.NormalizedTitle))
+                {
+                    match.IsPinned = true;
+                    result.Add(match);
+                    pinnedCount++;
+                }
+            }
+
+            // 2. Up to 10 non-pinned recent apps
+            var scored = new List<(SearchItem App, DateTime LastUsed)>();
             foreach (var app in indexedApps)
             {
                 if (app.Category != SearchCategory.Application)
                     continue;
 
-                if (IgnoredSystemApps.Contains(app.NormalizedTitle))
+                if (addedTitles.Contains(app.NormalizedTitle) ||
+                    _removedApps.Contains(app.NormalizedTitle) ||
+                    IgnoredSystemApps.Contains(app.NormalizedTitle))
+                {
                     continue;
+                }
 
-                // Skip plain http/https documentation links
                 if (app.FullPath.EndsWith(".url", StringComparison.OrdinalIgnoreCase) && IsWebDocUrl(app.FullPath))
                     continue;
 
+                app.IsPinned = false;
                 DateTime bestTime = DateTime.MinValue;
 
-                // Source A: Launched via WinFind
-                if (_manualLaunches.TryGetValue(app.NormalizedTitle, out var manualUtc))
-                {
-                    if (manualUtc > bestTime) bestTime = manualUtc;
-                }
+                if (_manualLaunches.TryGetValue(app.NormalizedTitle, out var manualUtc) && manualUtc > bestTime)
+                    bestTime = manualUtc;
 
-                // Source B: Windows UserAssist (match by AppUserModelId, .lnk filename, or FallbackShellPath)
                 DateTime uaTime = MatchUserAssist(app, userAssistTimes);
                 if (uaTime > bestTime) bestTime = uaTime;
 
-                // Source C: Currently running foreground/desktop application window
-                if (runningProcessTimes.TryGetValue(app.NormalizedTitle, out var procUtc))
-                {
-                    if (procUtc > bestTime) bestTime = procUtc;
-                }
+                if (runningProcessTimes.TryGetValue(app.NormalizedTitle, out var procUtc) && procUtc > bestTime)
+                    bestTime = procUtc;
 
                 if (bestTime > DateTime.MinValue)
                 {
                     scored.Add((app, bestTime));
                 }
             }
-        }
 
-        var result = scored
-            .OrderByDescending(x => x.LastUsed)
-            .Select(x => x.App)
-            .Take(count)
-            .ToList();
-
-        // If fewer than 10 found in history on a brand-new profile, pad with common installed apps
-        if (result.Count < count)
-        {
-            var existing = new HashSet<string>(result.Select(r => r.NormalizedTitle), StringComparer.OrdinalIgnoreCase);
-            foreach (var app in indexedApps)
+            int recentAdded = 0;
+            foreach (var item in scored.OrderByDescending(x => x.LastUsed).Select(x => x.App))
             {
-                if (app.Category == SearchCategory.Application &&
-                    !IgnoredSystemApps.Contains(app.NormalizedTitle) &&
-                    existing.Add(app.NormalizedTitle))
+                if (recentAdded >= maxRecent) break;
+                if (addedTitles.Add(item.NormalizedTitle))
                 {
-                    result.Add(app);
-                    if (result.Count >= count) break;
+                    result.Add(item);
+                    recentAdded++;
+                }
+            }
+
+            // 3. Pad recent section up to maxRecent if fewer than 10 found
+            if (recentAdded < maxRecent)
+            {
+                foreach (var app in indexedApps)
+                {
+                    if (recentAdded >= maxRecent) break;
+                    if (app.Category == SearchCategory.Application &&
+                        !_removedApps.Contains(app.NormalizedTitle) &&
+                        !IgnoredSystemApps.Contains(app.NormalizedTitle) &&
+                        addedTitles.Add(app.NormalizedTitle))
+                    {
+                        app.IsPinned = false;
+                        result.Add(app);
+                        recentAdded++;
+                    }
                 }
             }
         }
@@ -316,6 +390,43 @@ public sealed class RecentAppsService
         {
             string json = JsonSerializer.Serialize(_manualLaunches);
             File.WriteAllText(_storagePath, json);
+        }
+        catch
+        {
+            // Ignore
+        }
+    }
+
+    private void LoadPrefs()
+    {
+        try
+        {
+            if (!File.Exists(_prefsPath)) return;
+            string json = File.ReadAllText(_prefsPath);
+            var prefs = JsonSerializer.Deserialize<RecentPrefs>(json);
+            if (prefs == null) return;
+
+            _pinnedApps.Clear();
+            _pinnedApps.AddRange(prefs.Pinned);
+            _removedApps.Clear();
+            foreach (var r in prefs.Removed) _removedApps.Add(r);
+        }
+        catch
+        {
+            // Ignore
+        }
+    }
+
+    private void SavePrefs()
+    {
+        try
+        {
+            var prefs = new RecentPrefs
+            {
+                Pinned = _pinnedApps.ToList(),
+                Removed = _removedApps.ToList()
+            };
+            File.WriteAllText(_prefsPath, JsonSerializer.Serialize(prefs));
         }
         catch
         {

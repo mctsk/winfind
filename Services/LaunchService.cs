@@ -21,7 +21,7 @@ public static class LaunchService
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = "explorer.exe",
-                    Arguments = item.FullPath,
+                    Arguments = $"\"{item.FullPath}\"",
                     UseShellExecute = true
                 });
                 return true;
@@ -43,7 +43,7 @@ public static class LaunchService
                 }
             }
 
-            if (runAsAdmin && (item.Category is SearchCategory.Application or SearchCategory.SystemCommand))
+            if (runAsAdmin && (item.Category is SearchCategory.Application or SearchCategory.SystemCommand or SearchCategory.RunCommand))
             {
                 psi.Verb = "runas";
             }

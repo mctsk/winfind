@@ -9,6 +9,7 @@ namespace WinFind.Models;
 public enum SearchCategory
 {
     Calculation,
+    RunCommand,
     Application,
     Folder,
     File,
@@ -19,6 +20,7 @@ public sealed class SearchItem : INotifyPropertyChanged
 {
     private ImageSource? _icon;
     private bool _iconLoaded;
+    private bool _isPinned;
 
     public required string Title { get; init; }
     public required string NormalizedTitle { get; init; }
@@ -27,6 +29,7 @@ public sealed class SearchItem : INotifyPropertyChanged
     public required string FullPath { get; init; }
     public required SearchCategory Category { get; init; }
     public string? LaunchArguments { get; init; }
+    public string? IconSourcePath { get; init; }
     public string? FallbackShellPath { get; set; }
     public bool IsShellApp { get; init; }
     public long? FileSizeBytes { get; init; }
@@ -34,11 +37,25 @@ public sealed class SearchItem : INotifyPropertyChanged
 
     public double Score { get; set; }
 
+    public bool IsPinned
+    {
+        get => _isPinned;
+        set
+        {
+            if (_isPinned != value)
+            {
+                _isPinned = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
     public bool HasIcon => _icon != null;
 
     public string FallbackGlyph => Category switch
     {
-        SearchCategory.Application or SearchCategory.SystemCommand => "\uECAA", // App Icon (never a blank page!)
+        SearchCategory.RunCommand => "\uE756",                                  // Command Prompt / Run Icon
+        SearchCategory.Application or SearchCategory.SystemCommand => "\uECAA", // App Icon
         SearchCategory.Folder => "\uE8B7",                                      // Folder Icon
         SearchCategory.Calculation => "\uE94E",                                 // Calculator / Equal
         _ => "\uE7C3"                                                           // File
@@ -47,6 +64,7 @@ public sealed class SearchItem : INotifyPropertyChanged
     public string CategoryLabel => Category switch
     {
         SearchCategory.Calculation => "HESAPLAMA",
+        SearchCategory.RunCommand => "ÇALIŞTIR",
         SearchCategory.Application => "UYGULAMA",
         SearchCategory.SystemCommand => "SİSTEM",
         SearchCategory.Folder => "KLASÖR",
@@ -57,6 +75,7 @@ public sealed class SearchItem : INotifyPropertyChanged
     public string ActionHint => Category switch
     {
         SearchCategory.Calculation => "↵ Kopyala",
+        SearchCategory.RunCommand => "↵ Çalıştır",
         SearchCategory.Application or SearchCategory.SystemCommand => "↵ Çalıştır",
         SearchCategory.Folder => "↵ Klasörü Aç",
         _ => "↵ Aç"
@@ -84,13 +103,20 @@ public sealed class SearchItem : INotifyPropertyChanged
 
     private void LoadIconAsync()
     {
-        if (Category == SearchCategory.Calculation || string.IsNullOrWhiteSpace(FullPath))
+        string iconTarget = IconSourcePath ?? FullPath;
+        if (Category == SearchCategory.Calculation || string.IsNullOrWhiteSpace(iconTarget))
             return;
 
-        bool isDir = Category == SearchCategory.Folder;
-        bool isApp = Category is SearchCategory.Application or SearchCategory.SystemCommand;
+        if (iconTarget.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
+            iconTarget.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            iconTarget = ".html";
+        }
 
-        IconHelper.EnqueueIconLoad(FullPath, isDir, isApp, FallbackShellPath, img =>
+        bool isDir = Category == SearchCategory.Folder || Directory.Exists(iconTarget);
+        bool isApp = Category is SearchCategory.Application or SearchCategory.SystemCommand or SearchCategory.RunCommand;
+
+        IconHelper.EnqueueIconLoad(iconTarget, isDir, isApp && iconTarget != ".html", FallbackShellPath, img =>
         {
             if (img != null)
             {

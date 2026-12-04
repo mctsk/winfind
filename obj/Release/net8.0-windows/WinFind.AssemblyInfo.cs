@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("WinFind")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c69a085cf94ed8cc008c3721a2220009f8a0dd4e")]
 [assembly: System.Reflection.AssemblyProductAttribute("WinFind")]
 [assembly: System.Reflection.AssemblyTitleAttribute("WinFind")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

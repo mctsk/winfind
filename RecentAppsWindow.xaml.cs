@@ -14,6 +14,8 @@ public partial class RecentAppsWindow : Window
     private bool _backdropInitialized;
 
     public event Action<SearchItem>? AppClicked;
+    public event Action<SearchItem>? PinClicked;
+    public event Action<SearchItem>? RemoveClicked;
 
     public RecentAppsWindow()
     {
@@ -109,10 +111,32 @@ public partial class RecentAppsWindow : Window
     }
     public int ItemCount => RecentList.Items.Count;
 
-    private void RecentList_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private void PinButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is SearchItem item)
+        {
+            e.Handled = true;
+            PinClicked?.Invoke(item);
+        }
+    }
+
+    private void RemoveButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is SearchItem item)
+        {
+            e.Handled = true;
+            RemoveClicked?.Invoke(item);
+        }
+    }
+
+    private void RecentList_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject dep)
         {
+            // Let tunneling PreviewMouseLeftButtonDown reach Pin / Remove buttons without launching the app
+            if (FindAncestor<Button>(dep) != null)
+                return;
+
             var container = ItemsControl.ContainerFromElement(RecentList, dep) as ListBoxItem;
             if (container?.DataContext is SearchItem item)
             {
@@ -120,5 +144,19 @@ public partial class RecentAppsWindow : Window
                 AppClicked?.Invoke(item);
             }
         }
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current != null)
+        {
+            if (current is T match)
+                return match;
+
+            current = current is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+        return null;
     }
 }

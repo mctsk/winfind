@@ -42,7 +42,7 @@
                            Foreground="{DynamicResource Win11Accent}"
                            VerticalAlignment="Center"
                            Margin="0,0,8,0"/>
-                <TextBlock Text="Son Açılan Uygulamalar"
+                <TextBlock Text="Sabitlenenler ve Son Açılanlar"
                            FontSize="12"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource Win11TextSecondary}"
@@ -68,10 +68,10 @@
                  Focusable="False"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                 PreviewMouseLeftButtonUp="RecentList_PreviewMouseLeftButtonUp">
+                 PreviewMouseLeftButtonDown="RecentList_PreviewMouseLeftButtonDown">
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <UniformGrid Columns="5" Rows="2"/>
+                    <UniformGrid Columns="5"/>
                 </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
 
@@ -111,44 +111,129 @@
 
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <!-- App Icon -->
-                        <Grid Width="34" Height="34" HorizontalAlignment="Center" Margin="0,0,0,6">
-                            <Border CornerRadius="7"
-                                    Background="{DynamicResource Win11CardBg}"
-                                    BorderBrush="{DynamicResource Win11CardBorder}"
-                                    BorderThickness="1">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasIcon}" Value="True">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <TextBlock Text="{Binding FallbackGlyph}"
-                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                           FontSize="16"
-                                           Foreground="{DynamicResource Win11Accent}"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
-                            </Border>
-                            <Image Source="{Binding Icon}"
-                                   Width="34" Height="34"
-                                   RenderOptions.BitmapScalingMode="HighQuality"/>
-                        </Grid>
+                    <Grid>
+                        <!-- Pin Button (Top-Left: always visible when pinned, else on tile hover) -->
+                        <Button x:Name="PinBtn"
+                                HorizontalAlignment="Left"
+                                VerticalAlignment="Top"
+                                Margin="-2,-4,0,0"
+                                Width="20" Height="20"
+                                Cursor="Hand"
+                                Focusable="False"
+                                ToolTip="Sabitle / Sabitlemeyi Kaldır"
+                                PreviewMouseLeftButtonDown="PinButton_PreviewMouseLeftButtonDown">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Setter Property="Foreground" Value="{DynamicResource Win11TextSecondary}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Setter Property="Foreground" Value="{DynamicResource Win11Accent}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsMouseOver}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="PinBg" CornerRadius="10" Background="Transparent">
+                                        <TextBlock Text="&#xE718;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="10.5"
+                                                   Foreground="{TemplateBinding Foreground}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="PinBg" Property="Background" Value="{DynamicResource Win11ButtonHover}"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
 
-                        <!-- App Name -->
-                        <TextBlock Text="{Binding Title}"
-                                   FontSize="11.5"
-                                   FontWeight="Medium"
-                                   Foreground="{DynamicResource Win11TextPrimary}"
-                                   TextAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"
-                                   MaxWidth="122"/>
-                    </StackPanel>
+                        <!-- Remove (X) Button (Top-Right: visible on tile hover) -->
+                        <Button x:Name="RemoveBtn"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Margin="0,-4,-2,0"
+                                Width="20" Height="20"
+                                Cursor="Hand"
+                                Focusable="False"
+                                ToolTip="Listeden Kaldır"
+                                PreviewMouseLeftButtonDown="RemoveButton_PreviewMouseLeftButtonDown">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsMouseOver}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="RemBg" CornerRadius="10" Background="Transparent">
+                                        <TextBlock Text="&#xE711;"
+                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="9.5"
+                                                   Foreground="{DynamicResource Win11TextSecondary}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="RemBg" Property="Background" Value="#44EF4444"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,4,0,0">
+                            <!-- App Icon -->
+                            <Grid Width="34" Height="34" HorizontalAlignment="Center" Margin="0,0,0,6">
+                                <Border CornerRadius="7"
+                                        Background="{DynamicResource Win11CardBg}"
+                                        BorderBrush="{DynamicResource Win11CardBorder}"
+                                        BorderThickness="1">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasIcon}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding FallbackGlyph}"
+                                               FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                               FontSize="16"
+                                               Foreground="{DynamicResource Win11Accent}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <Image Source="{Binding Icon}"
+                                       Width="34" Height="34"
+                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                            </Grid>
+
+                            <!-- App Name -->
+                            <TextBlock Text="{Binding Title}"
+                                       FontSize="11.5"
+                                       FontWeight="Medium"
+                                       Foreground="{DynamicResource Win11TextPrimary}"
+                                       TextAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxWidth="122"/>
+                        </StackPanel>
+                    </Grid>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>

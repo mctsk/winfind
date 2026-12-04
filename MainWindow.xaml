@@ -9,7 +9,8 @@
         WindowStyle="None"
         ResizeMode="NoResize"
         Topmost="True"
-        ShowInTaskbar="False"
+        ShowInTaskbar="True"
+        Icon="pack://application:,,,/Assets/winfind.ico"
         Background="Transparent"
         FontFamily="Segoe UI Variable Text, Segoe UI"
         UseLayoutRounding="True"
@@ -56,8 +57,8 @@
             <!-- Search Input + Placeholder -->
             <Grid Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock x:Name="PlaceholderText"
-                           Text="Uygulama, dosya veya klasör ara..."
-                           FontSize="17"
+                           Text="Uygulama, dosya, klasör veya çalıştır komutu (Win+R)..."
+                           FontSize="16.5"
                            FontWeight="Normal"
                            Foreground="{DynamicResource Win11TextTertiary}"
                            VerticalAlignment="Center"
@@ -101,6 +102,33 @@
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
                                     <Setter TargetName="ClearBg" Property="Background" Value="{DynamicResource Win11ItemHover}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <Button x:Name="SettingsButton"
+                        Click="SettingsButton_Click"
+                        Cursor="Hand"
+                        Margin="0,0,6,0"
+                        ToolTip="Ayarlar">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="SetBg"
+                                    Width="26" Height="26"
+                                    CornerRadius="5"
+                                    Background="Transparent">
+                                <TextBlock Text="&#xE713;"
+                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                           FontSize="13"
+                                           Foreground="{DynamicResource Win11TextSecondary}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="SetBg" Property="Background" Value="{DynamicResource Win11ItemHover}"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
@@ -255,8 +283,16 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                <!-- Native File / App Icon (Fallback hidden once real Icon is loaded) -->
-                                <Grid Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center" HorizontalAlignment="Left">
+                                <!-- Native File / App Icon (Click directly on icon to launch) -->
+                                <Grid Grid.Column="0"
+                                      Width="28"
+                                      Height="28"
+                                      VerticalAlignment="Center"
+                                      HorizontalAlignment="Left"
+                                      Background="Transparent"
+                                      Cursor="Hand"
+                                      ToolTip="Açmak için tıkla"
+                                      PreviewMouseLeftButtonDown="ResultIcon_PreviewMouseLeftButtonDown">
                                     <Border CornerRadius="6"
                                             Background="{DynamicResource Win11CardBg}"
                                             BorderBrush="{DynamicResource Win11CardBorder}"
@@ -469,6 +505,11 @@
                             <TextBlock Text="Ctrl+↵" FontSize="10" Foreground="{DynamicResource Win11TextSecondary}"/>
                         </Border>
                         <TextBlock Text="Klasörü Aç" FontSize="11" Foreground="{DynamicResource Win11TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+
+                        <Border Style="{StaticResource KbdBadgeBorder}">
+                            <TextBlock Text="Ctrl+Shift+↵" FontSize="10" Foreground="{DynamicResource Win11TextSecondary}"/>
+                        </Border>
+                        <TextBlock Text="Yönetici" FontSize="11" Foreground="{DynamicResource Win11TextSecondary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
 
                         <Border Style="{StaticResource KbdBadgeBorder}">
                             <TextBlock Text="Ctrl+C" FontSize="10" Foreground="{DynamicResource Win11TextSecondary}"/>

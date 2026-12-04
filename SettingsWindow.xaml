@@ -1,0 +1,212 @@
+<Window x:Class="WinFind.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="WinFind Ayarlar"
+        Width="480"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Icon="pack://application:,,,/Assets/winfind.ico"
+        Background="Transparent"
+        FontFamily="Segoe UI Variable Text, Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        PreviewKeyDown="Window_PreviewKeyDown">
+
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome GlassFrameThickness="-1"
+                            CaptionHeight="0"
+                            ResizeBorderThickness="0"
+                            CornerRadius="0"
+                            UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Grid Background="{DynamicResource Win11WindowBg}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="46"/>
+            <RowDefinition Height="1"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="1"/>
+            <RowDefinition Height="54"/>
+        </Grid.RowDefinitions>
+
+        <!-- Title Bar (Draggable) -->
+        <Grid Grid.Row="0" Margin="18,0,10,0" Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="&#xE713;"
+                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                           FontSize="15"
+                           Foreground="{DynamicResource Win11Accent}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,10,0"/>
+                <TextBlock Text="WinFind Ayarlar"
+                           FontSize="14.5"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource Win11TextPrimary}"
+                           VerticalAlignment="Center"/>
+            </StackPanel>
+
+            <Button HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Width="32" Height="32"
+                    Cursor="Hand"
+                    Click="CloseButton_Click"
+                    ToolTip="Kapat">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CloseBg" CornerRadius="6" Background="Transparent">
+                            <TextBlock Text="&#xE711;"
+                                       FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource Win11TextSecondary}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CloseBg" Property="Background" Value="#44EF4444"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </Grid>
+
+        <Border Grid.Row="1" Background="{DynamicResource Win11Divider}"/>
+
+        <!-- Settings Cards -->
+        <StackPanel Grid.Row="2" Margin="18,16,18,16">
+
+            <!-- 1. Windows Startup -->
+            <Border Background="{DynamicResource Win11CardBg}"
+                    BorderBrush="{DynamicResource Win11CardBorder}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14,12"
+                    Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="Windows açılışında başlat"
+                                   FontSize="13.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Win11TextPrimary}"/>
+                        <TextBlock Text="Bilgisayar açıldığında WinFind arka planda otomatik başlar"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource Win11TextSecondary}"
+                                   Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <CheckBox x:Name="StartupCheckBox"
+                              Grid.Column="1"
+                              VerticalAlignment="Center"
+                              Cursor="Hand"
+                              Checked="StartupCheckBox_Changed"
+                              Unchecked="StartupCheckBox_Changed"/>
+                </Grid>
+            </Border>
+
+            <!-- 2. Show Recent Apps Box -->
+            <Border Background="{DynamicResource Win11CardBg}"
+                    BorderBrush="{DynamicResource Win11CardBorder}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14,12"
+                    Margin="0,0,0,10">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="Son açılanları göster"
+                                   FontSize="13.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Win11TextPrimary}"/>
+                        <TextBlock Text="Arama kutusunun altında sabitlenen ve son açılan uygulamaları gösterir"
+                                   FontSize="11.5"
+                                   Foreground="{DynamicResource Win11TextSecondary}"
+                                   Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <CheckBox x:Name="ShowRecentCheckBox"
+                              Grid.Column="1"
+                              VerticalAlignment="Center"
+                              Cursor="Hand"
+                              Checked="ShowRecentCheckBox_Changed"
+                              Unchecked="ShowRecentCheckBox_Changed"/>
+                </Grid>
+            </Border>
+
+            <!-- 3. Hotkey Customization -->
+            <Border Background="{DynamicResource Win11CardBg}"
+                    BorderBrush="{DynamicResource Win11CardBorder}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="14,12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <TextBlock Text="Açma / Kapama Kısayolu"
+                                       FontSize="13.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Win11TextPrimary}"/>
+                            <TextBlock Text="Değiştirmek için kutuya tıklayıp yeni tuş kombinasyonuna basın"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource Win11TextSecondary}"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <Button x:Name="HotkeyButton"
+                                Grid.Column="1"
+                                Style="{StaticResource Win11SecondaryButton}"
+                                MinWidth="130"
+                                Content="Win + Space"
+                                Click="HotkeyButton_Click"/>
+                    </Grid>
+
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                        <Button Style="{StaticResource Win11SecondaryButton}"
+                                Content="Varsayılana Dön (Win + Space)"
+                                FontSize="11.5"
+                                Padding="10,4"
+                                Click="ResetHotkeyButton_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <Border Grid.Row="3" Background="{DynamicResource Win11Divider}"/>
+
+        <!-- Footer -->
+        <Border Grid.Row="4" Background="{DynamicResource Win11FooterBg}" Padding="18,0">
+            <Grid>
+                <TextBlock x:Name="StatusText"
+                           Text="Değişiklikler otomatik olarak kaydedilir"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource Win11TextSecondary}"
+                           VerticalAlignment="Center"/>
+
+                <Button HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource Win11PrimaryButton}"
+                        Content="Tamam"
+                        MinWidth="84"
+                        Click="CloseButton_Click"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

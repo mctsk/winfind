@@ -18,3 +18,8 @@ C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\refint\Win
 C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\WinFind.pdb
 C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\WinFind.genruntimeconfig.cache
 C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\ref\WinFind.dll
+C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\RecentAppsWindow.baml
+C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\RecentAppsWindow.g.cs
+C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\WinFind.sourcelink.json
+C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\SettingsWindow.baml
+C:\Users\macit\OneDrive\Masaüstü\winfind\obj\Release\net8.0-windows\SettingsWindow.g.cs

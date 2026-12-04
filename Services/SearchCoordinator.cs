@@ -21,22 +21,37 @@ public sealed class SearchCoordinator : IDisposable
     private readonly AppIndexer _appIndexer = new();
     private readonly FileSearchService _fileSearch = new();
     private readonly RecentAppsService _recentApps = new();
+    private readonly RunCommandService _runCommandService = new();
 
     public int IndexedFileCount => _fileSearch.IndexedCount;
     public int IndexedAppCount => _appIndexer.Apps.Count;
     public bool IsIndexing => _fileSearch.IsIndexing;
 
-    public List<SearchItem> GetRecentApps(int count = 10)
-        => _recentApps.GetRecentApps(_appIndexer.Apps, count);
+    public List<SearchItem> GetRecentApps(int maxPinned = 10, int maxRecent = 10)
+        => _recentApps.GetRecentApps(_appIndexer.Apps, maxPinned, maxRecent);
 
     public void RecordAppLaunch(SearchItem item)
         => _recentApps.RecordLaunch(item);
 
+    public void TogglePinRecentApp(SearchItem item)
+        => _recentApps.TogglePin(item);
+
+    public void RemoveRecentApp(SearchItem item)
+        => _recentApps.RemoveApp(item);
+
+    public event Action? AppsReady;
+
     public async Task InitializeAsync()
     {
-        await Task.WhenAll(
-            _appIndexer.RefreshAsync(),
-            _fileSearch.BuildIndexAsync());
+        var appsTask = RefreshAppsAndNotifyAsync();
+        var filesTask = _fileSearch.BuildIndexAsync();
+        await Task.WhenAll(appsTask, filesTask);
+    }
+
+    private async Task RefreshAppsAndNotifyAsync()
+    {
+        await _appIndexer.RefreshAsync();
+        AppsReady?.Invoke();
     }
 
     public Task RefreshIndexAsync() => InitializeAsync();
@@ -74,9 +89,34 @@ public sealed class SearchCoordinator : IDisposable
             }
         }
 
+        // 1.5 Windows Run (Win+R) commands: .cpl, .msc, PATH/AppPaths executables + arguments, %env%, shell:..., URLs/URIs
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var runHits = _runCommandService.Evaluate(trimmed);
+        foreach (var (runItem, runScore) in runHits)
+        {
+            string dedupKey = string.IsNullOrEmpty(runItem.LaunchArguments)
+                ? runItem.FullPath
+                : $"{runItem.FullPath}|{runItem.LaunchArguments}";
+
+            if (!seenPaths.Add(dedupKey))
+                continue;
+
+            if (runItem.Category == SearchCategory.Folder)
+            {
+                folderCount++;
+                if (filter is ResultFilter.All or ResultFilter.Folder)
+                    candidates.Add((runItem, runScore));
+            }
+            else
+            {
+                appCount++;
+                if (filter is ResultFilter.All or ResultFilter.Application)
+                    candidates.Add((runItem, runScore));
+            }
+        }
+
         // 2. Direct path browsing (e.g. C:\..., C:\Projects\*.sln, ~\Downloads\*.pdf)
         var pathHits = _fileSearch.SearchDirectPath(trimmed);
-        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var hit in pathHits)
         {
             if (seenPaths.Add(hit.FullPath))

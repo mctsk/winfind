@@ -12,6 +12,7 @@ public sealed class TrayIconService : IDisposable
     private bool _disposed;
 
     public event Action? OpenRequested;
+    public event Action? SettingsRequested;
     public event Action? RefreshIndexRequested;
     public event Action? ExitRequested;
 
@@ -20,27 +21,22 @@ public sealed class TrayIconService : IDisposable
         _customIcon = CreateSpotlightIcon();
 
         var menu = new ContextMenuStrip();
-        var openItem = new ToolStripMenuItem("Aramayı Aç (Win + Space)");
+        var openItem = new ToolStripMenuItem("Aramayı Aç");
         openItem.Font = new Font(openItem.Font, FontStyle.Bold);
         openItem.Click += (_, _) => OpenRequested?.Invoke();
 
+        var settingsItem = new ToolStripMenuItem("Ayarlar...");
+        settingsItem.Click += (_, _) => SettingsRequested?.Invoke();
+
         var refreshItem = new ToolStripMenuItem("İndeksi Yenile");
         refreshItem.Click += (_, _) => RefreshIndexRequested?.Invoke();
-
-        var startupItem = new ToolStripMenuItem("Windows Başlangıcında Çalıştır")
-        {
-            Checked = StartupHelper.IsStartupEnabled(),
-            CheckOnClick = true
-        };
-        startupItem.CheckedChanged += (_, _) => StartupHelper.SetStartupEnabled(startupItem.Checked);
 
         var exitItem = new ToolStripMenuItem("Çıkış");
         exitItem.Click += (_, _) => ExitRequested?.Invoke();
 
         menu.Items.Add(openItem);
+        menu.Items.Add(settingsItem);
         menu.Items.Add(refreshItem);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(startupItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
 
